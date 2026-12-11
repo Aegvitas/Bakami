@@ -1,0 +1,58 @@
+name: Arbeitspaket
+description: Ein beobachtbares Teilziel in einem benannten Profil
+labels: ["type:work"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Ziel
+      description: Ein Ergebnis. Für Forschung Hypothese, Baseline, Metrik, Abbruchbudget und Entscheidungsresultat angeben.
+    validations:
+      required: true
+  - type: input
+    id: requirements
+    attributes:
+      label: Anforderungs-IDs
+      placeholder: "BK-B20-013, BK-B22-003"
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Geltungsbereich und Profil
+      description: Fähigkeit, Profilversion und nach dem Paket offener Umfang.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Akzeptanzkriterien
+      description: Drei bis fünf beobachtbare Kriterien. Jede Zeile beginnt mit einem Bindestrich und Leerzeichen.
+    validations:
+      required: true
+  - type: textarea
+    id: prerequisites
+    attributes:
+      label: Voraussetzungen
+      description: "Erste Zeile: Erfüllt oder Offen. Darunter konkrete Nachweise oder nächste Auflösungsaktion. Issue-Abhängigkeiten zusätzlich als native Beziehungen eintragen."
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Testebene
+      description: Primäre Ebene. Ergänzende Prüfungen unter Geltungsbereich benennen.
+      options:
+        - deterministisch
+        - daten
+        - replay
+        - simulation
+        - hardware
+        - forever
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Ergebnis
+      description: Dauerhafter Bericht, geprüfter Commit, Profil und verbleibende Grenzen.

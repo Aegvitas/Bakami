@@ -1,0 +1,28 @@
+name: Workflow-Einrichtung
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Quellen und Controller (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: '3.12'
+      - name: Quellsnapshots und Rückverfolgung
+        run: python tools/workflow/check_catalog.py
+      - name: Controller, Projektadapter und Datenvalidierung
+        shell: pwsh
+        run: |
+          python -B -m unittest discover -s tools/workflow/tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tests -v

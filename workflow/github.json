@@ -1,0 +1,63 @@
+{
+  "repository": "Aegvitas/Bakami",
+  "repository_id": 1492463837,
+  "default_branch": "main",
+  "integration_branch": "main",
+  "execution_mode": "local-windows",
+  "limits": {
+    "max_packages": 3,
+    "max_minutes": 120
+  },
+  "operations": {
+    "setup": [
+      "link_project",
+      "reconcile_fields_and_views",
+      "create_missing_labels_milestones_and_seed_issues",
+      "set_seed_defaults",
+      "add_native_dependencies"
+    ],
+    "runtime": [
+      "read_project",
+      "update_work_status",
+      "maintain_run_comment",
+      "push_work_branch",
+      "open_or_update_pull_request",
+      "publish_verified_commit_statuses",
+      "merge_verified_pull_request",
+      "close_verified_issue"
+    ]
+  },
+  "project": {
+    "title": "Bakami – Entwicklung",
+    "id": "PVT_kwHOCpF2S84Bvc2B",
+    "number": 6,
+    "url": "https://github.com/users/Aegvitas/projects/6",
+    "fields": {
+      "Status": {
+        "id": "PVTSSF_lAHOCpF2S84Bvc2BzhtdA0Q",
+        "options": {
+          "Backlog": "84a95ffa",
+          "Ready": "f37bb038",
+          "In Progress": "47fc9ee4",
+          "Review": "b3d29c56",
+          "Blocked": "2f344795",
+          "Needs PO": "6f62eefe",
+          "Done": "98236657"
+        }
+      },
+      "Priority": {
+        "id": "PVTSSF_lAHOCpF2S84Bvc2BzhtdEbQ",
+        "options": {
+          "High": "25cf7679",
+          "Normal": "4b045d56",
+          "Low": "ffd3f9f5"
+        }
+      }
+    }
+  },
+  "status_sync_audit": {
+    "project_id": "PVT_kwHOCpF2S84Bvc2B",
+    "off": true,
+    "checked_on": "2026-12-11"
+  }
+}

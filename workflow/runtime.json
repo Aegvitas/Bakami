@@ -1,0 +1,101 @@
+{
+  "enabled": false,
+  "executor_confirmed": false,
+  "repository": "Aegvitas/Bakami",
+  "integration_branch": "main",
+  "ruleset_id": 29269345,
+  "provider_budget_reference": "",
+  "max_packages": 3,
+  "max_minutes": 120,
+  "max_agent_calls": 8,
+  "max_tokens": 240000,
+  "repair_cycles": 3,
+  "implement": {
+    "model": "",
+    "auth_home": "",
+    "timeout_seconds": 1200
+  },
+  "review": {
+    "model": "",
+    "auth_home": "",
+    "timeout_seconds": 720
+  },
+  "checks": {
+    "daten": {
+      "commands": [
+        [
+          "{python}",
+          "-I",
+          "-B",
+          "tools/workflow/run_cases.py",
+          "--issue",
+          "{issue}",
+          "--count",
+          "{count}",
+          "--output",
+          "bakami-evidence.xml"
+        ]
+      ],
+      "report": "bakami-evidence.xml",
+      "timeout_seconds": 600
+    },
+    "deterministisch": {
+      "commands": [
+        [
+          "{python}",
+          "-I",
+          "-B",
+          "tools/workflow/run_cases.py",
+          "--issue",
+          "{issue}",
+          "--count",
+          "{count}",
+          "--output",
+          "bakami-evidence.xml"
+        ]
+      ],
+      "report": "bakami-evidence.xml",
+      "timeout_seconds": 600
+    },
+    "replay": {
+      "commands": [
+        [
+          "{python}",
+          "-I",
+          "-B",
+          "tools/workflow/run_cases.py",
+          "--issue",
+          "{issue}",
+          "--count",
+          "{count}",
+          "--output",
+          "bakami-evidence.xml"
+        ]
+      ],
+      "report": "bakami-evidence.xml",
+      "timeout_seconds": 600
+    },
+    "simulation": {
+      "commands": [
+        [
+          "{python}",
+          "-I",
+          "-B",
+          "tools/workflow/run_cases.py",
+          "--issue",
+          "{issue}",
+          "--count",
+          "{count}",
+          "--output",
+          "bakami-evidence.xml"
+        ]
+      ],
+      "report": "bakami-evidence.xml",
+      "timeout_seconds": 600
+    }
+  },
+  "criterion_cases": {},
+  "ci_check_name": "Quellen und Controller (Windows)",
+  "allow_local_when_actions_disabled": false,
+  "scratch_root": ""
+}

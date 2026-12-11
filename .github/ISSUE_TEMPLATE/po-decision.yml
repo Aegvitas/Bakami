@@ -1,0 +1,34 @@
+name: PO-Entscheidung
+description: Entscheidung über Produktziel, Umfang, Abnahme, Kosten oder erlaubten Betrieb
+labels: ["type:decision"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Entscheidung
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Empfehlung
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativen
+      description: Höchstens zwei.
+  - type: textarea
+    id: impact
+    attributes:
+      label: Folgen
+      description: Betroffene Pakete, Kosten, Termine und Abnahmeumfang pro Option.
+    validations:
+      required: true
+  - type: input
+    id: due
+    attributes:
+      label: Benötigter Zeitpunkt
+    validations:
+      required: true

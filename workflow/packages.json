@@ -1,0 +1,91 @@
+[
+  {
+    "key": "WP01",
+    "title": "Quellsnapshots zuordnen und Minimalprofil als Entwurf prüfen",
+    "body": "### Ziel\nDie lokale Referenz und die 572 Quell-IDs an ein nachvollziehbar gesperrtes Minimalprofil binden.\n\n### Anforderungs-IDs\nG-001, G-002, G-003\n\n### Geltungsbereich und Profil\nP1 · Profilentwurf für einen lokalen Windows-Testplatz, Ausgabe deaktiviert. Der Einrichtungsimport der Quellen ist Vorarbeit.\n\n### Akzeptanzkriterien\n- Die beiden Bytesnapshots sind per SHA-256 reproduzierbar und alle 572 IDs eindeutig.\n- Build, Umgebung, Sprache, UI, Klasse, Auflösung und offene Belegstellen sind im Manifest sichtbar.\n- Unbekannte Werte und fehlende Betriebsfreigabe halten die Ausgabe gesperrt.\n- Der Bezug auf das neue Repository und die getrennten Altstände ist dokumentiert.\n\n### Voraussetzungen\nErfüllt\nFür diesen Entwurf genügen beide Quellsnapshots und ein gekennzeichneter Bestandsabgleich. Profildetails dürfen offen sein.\n\n### Testebene\ndaten\n\n### Ergebnis\nOffen. Bei Abschluss Bericht-URI und geprüften Commit eintragen.",
+    "dependencies": [],
+    "labels": [
+      "type:work",
+      "area:runtime"
+    ],
+    "milestone": "P1",
+    "priority": "High",
+    "status": "Backlog"
+  },
+  {
+    "key": "WP02",
+    "title": "Echten Recorderexport und seine Zeitbasis prüfen",
+    "body": "### Ziel\nDen tatsächlichen Exportvertrag und die nutzbaren Ausschnitte einer Referenzsitzung belegen.\n\n### Anforderungs-IDs\nBK-A4-001, BK-A4-002, BK-A4-004, BK-A4-005, BK-A4-006\n\n### Geltungsbereich und Profil\nP1 · Formatversion 2, Referenz 20261209-142551-4024df1c oder gleichwertig versionierter eigener Export. Nur lokale Datenprüfung.\n\n### Akzeptanzkriterien\n- Manifest und Hashes identifizieren Originaldateien und tatsächlich vorhandene Spalten.\n- Die Beziehung von QPC, Framebeobachtung und Videoposition ist an konkreten Zeilen beschrieben, Messunsicherheit ist ausgewiesen.\n- Ein Fokuswechsel und ein unsicherer Eingabeabschnitt erhalten nachvollziehbare Zeitgrenzen und Qualitätsgründe.\n- Ein unbestätigtes Profil verhindert Trainingsfreigabe, ohne den technischen Datenbefund zu verlieren.\n\n### Voraussetzungen\nOffen\nDer Export wurde im lokalen Archiv gefunden. Vor Ready Lesbarkeit und Zuordnung am vorgesehenen Executor bestätigen. Bei fehlendem Zugriff nur Manifest und erforderlichen Pfad anfordern.\n\n### Testebene\ndaten\n\n### Ergebnis\nOffen. Bei Abschluss Bericht-URI und geprüften Commit eintragen.",
+    "dependencies": [],
+    "labels": [
+      "type:work",
+      "area:recorder"
+    ],
+    "milestone": "P1",
+    "priority": "High",
+    "status": "Backlog"
+  },
+  {
+    "key": "WP03",
+    "title": "Zustands- und Aktionsverträge für eine begrenzte Eingabe festlegen",
+    "body": "### Ziel\nAlter und Unsicherheit einer Beobachtung bis zum Ergebnis einer einzelnen Aktion abbilden.\n\n### Anforderungs-IDs\nG-001, BK-A8-002, BK-B20-013, BK-B22-003\n\n### Geltungsbereich und Profil\nP1 · Lokaler Beobachtungs- und Aktionsvertrag für das in WP01 bezeichnete Profil. Bestehende Typen erst auf Wiederverwendung prüfen.\n\n### Akzeptanzkriterien\n- Eine Beobachtung transportiert Herkunft, Zeitbezug, Gültigkeit und Unsicherheit.\n- Ein Aktionsvertrag enthält Vorbedingung, erwartete sichtbare Nachbedingung, Ablauf und Abbruchgrund.\n- Unbekannte oder veraltete Pflichtwerte blockieren den Auftrag in einem benannten Vertragstest.\n- Annahme, Übertragung und sichtbare Wirkung sind unabhängig darstellbar.\n\n### Voraussetzungen\nOffen\nWP01 und WP02 liefern Profil und tatsächlichen Zeitbezug.\n\n### Testebene\ndeterministisch\n\n### Ergebnis\nOffen. Bei Abschluss Bericht-URI und geprüften Commit eintragen.",
+    "dependencies": [
+      "WP01",
+      "WP02"
+    ],
+    "labels": [
+      "type:work",
+      "area:runtime"
+    ],
+    "milestone": "P1",
+    "priority": "Normal",
+    "status": "Backlog"
+  },
+  {
+    "key": "WP04",
+    "title": "Referenzsitzung zeitlich korrekt im Replay prüfen",
+    "body": "### Ziel\nEinen echten Export im lokalen Reader abspielen und ein markiertes Ereignis mit seinem Bildzustand verbinden.\n\n### Anforderungs-IDs\nBK-A4-002, BK-A4-004, BK-A8-006\n\n### Geltungsbereich und Profil\nP1 · Eine ausgewiesene Sitzung und eine schlichte Prüfansicht. Vorhandene Recorder-Prüfansicht auf Übernahme prüfen.\n\n### Akzeptanzkriterien\n- Ein markiertes Ereignis verweist auf den zur beobachteten Zeit passenden Frame samt Herkunft.\n- Ein Fokus- oder Geometriewechsel ist an der richtigen Zeitgrenze erkennbar.\n- Eine Lücke bleibt sichtbar unsicher und löst keine Ausgabe aus.\n- Erneutes Öffnen reproduziert die Zuordnung anhand derselben Exporthashes.\n\n### Voraussetzungen\nOffen\nWP02 und WP03, Leserechte auf Referenzsitzung. Kein laufender Client nötig.\n\n### Testebene\nreplay\n\n### Ergebnis\nOffen. Bei Abschluss Bericht-URI und geprüften Commit eintragen.",
+    "dependencies": [
+      "WP02",
+      "WP03"
+    ],
+    "labels": [
+      "type:work",
+      "area:recorder"
+    ],
+    "milestone": "P1",
+    "priority": "Normal",
+    "status": "Backlog"
+  },
+  {
+    "key": "WP05",
+    "title": "Reaktiven Simulator an Aktionsvertrag und Audit anbinden",
+    "body": "### Ziel\nDie Wirkung einer begrenzten Aktion in einer simulierten Folgewelt prüfen.\n\n### Anforderungs-IDs\nBK-A7-005, BK-A8-002, BK-A8-010, BK-B20-018\n\n### Geltungsbereich und Profil\nP1 · Lokales Simulatorprofil ohne HID. Ziel ist eine beobachtbare Wirkungskette mit Fehlerfällen.\n\n### Akzeptanzkriterien\n- Eine erlaubte Aktion verändert den simulierten Zustand und erzeugt eine prüfbare Nachbedingung.\n- Timeout und Abbruch sind getrennt auslösbar und protokolliert.\n- Ein unklarer Transaktionsausgang sperrt die betroffene Ressource auch nach Wiederaufnahme.\n- Protokoll und Testfall verbinden Auftrag, Soll, beobachtetes Ist und Grund.\n\n### Voraussetzungen\nOffen\nWP03. Der Simulator benötigt weder den Replay-Reader aus WP04 noch einen aktiven Forever-Client.\n\n### Testebene\nsimulation\n\n### Ergebnis\nOffen. Bei Abschluss Bericht-URI und geprüften Commit eintragen.",
+    "dependencies": [
+      "WP03"
+    ],
+    "labels": [
+      "type:work",
+      "area:runtime"
+    ],
+    "milestone": "P1",
+    "priority": "Normal",
+    "status": "Backlog"
+  },
+  {
+    "key": "WP06",
+    "title": "Steuerautorität und Guardrails an laufenden Aktionen prüfen",
+    "body": "### Ziel\nEine laufende Aktion bei Verlust der Autorität kontrolliert beenden.\n\n### Anforderungs-IDs\nBK-B20-012, BK-B20-013, BK-B20-020, BK-B22-002, BK-B22-003\n\n### Geltungsbereich und Profil\nP1 · Simulatorprofil mit einem Dispatcher. Die Workflowprobe aus #1 dient nur als Beispiel für die Kriterien.\n\n### Akzeptanzkriterien\n- Eine frische Beobachtung erlaubt innerhalb des Profils eine begrenzte Aktion, eine veraltete verhindert ihren Start.\n- Bei laufender Aktion führen Not-Aus, Fokusverlust, veraltete Daten und manuelle Übernahme jeweils zu neutraler Ausgabe.\n- Jeder Fall hinterlässt den unterscheidbaren Sperrgrund und die letzte zulässige Ausgabe im Audit.\n- Wiederaufnahme erfordert bewusste Freigabe und erneute Zustandsprüfung. Der abschließende Dispatcher prüft nach einer Stiltransformation.\n\n### Voraussetzungen\nOffen\nWP03 und WP05. Hardware- und Clientfreigaben sind nachgelagerte eigene Nachweise.\n\n### Testebene\nsimulation\n\n### Ergebnis\nOffen. Bei Abschluss Bericht-URI und geprüften Commit eintragen.",
+    "dependencies": [
+      "WP03",
+      "WP05"
+    ],
+    "labels": [
+      "type:work",
+      "area:runtime"
+    ],
+    "milestone": "P1",
+    "priority": "Normal",
+    "status": "Backlog"
+  }
+]

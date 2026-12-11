@@ -1,0 +1,25 @@
+anforderungs_id;teilziel;status;issue;pr;commit;testfall;testebene;profil;evidenz;manifest_sha256;restumfang
+G-001;Quellsnapshots zuordnen und Minimalprofil als Entwurf prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/3;;;;;;;;Über dieses Paket hinaus offen.
+G-002;Quellsnapshots zuordnen und Minimalprofil als Entwurf prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/3;;;;;;;;Über dieses Paket hinaus offen.
+G-003;Quellsnapshots zuordnen und Minimalprofil als Entwurf prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/3;;;;;;;;Über dieses Paket hinaus offen.
+BK-A4-001;Echten Recorderexport und seine Zeitbasis prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/4;;;;;;;;Über dieses Paket hinaus offen.
+BK-A4-002;Echten Recorderexport und seine Zeitbasis prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/4;;;;;;;;Über dieses Paket hinaus offen.
+BK-A4-004;Echten Recorderexport und seine Zeitbasis prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/4;;;;;;;;Über dieses Paket hinaus offen.
+BK-A4-005;Echten Recorderexport und seine Zeitbasis prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/4;;;;;;;;Über dieses Paket hinaus offen.
+BK-A4-006;Echten Recorderexport und seine Zeitbasis prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/4;;;;;;;;Über dieses Paket hinaus offen.
+G-001;Zustands- und Aktionsverträge für eine begrenzte Eingabe festlegen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/5;;;;;;;;Über dieses Paket hinaus offen.
+BK-A8-002;Zustands- und Aktionsverträge für eine begrenzte Eingabe festlegen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/5;;;;;;;;Über dieses Paket hinaus offen.
+BK-B20-013;Zustands- und Aktionsverträge für eine begrenzte Eingabe festlegen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/5;;;;;;;;Über dieses Paket hinaus offen.
+BK-B22-003;Zustands- und Aktionsverträge für eine begrenzte Eingabe festlegen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/5;;;;;;;;Über dieses Paket hinaus offen.
+BK-A4-002;Referenzsitzung zeitlich korrekt im Replay prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/6;;;;;;;;Über dieses Paket hinaus offen.
+BK-A4-004;Referenzsitzung zeitlich korrekt im Replay prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/6;;;;;;;;Über dieses Paket hinaus offen.
+BK-A8-006;Referenzsitzung zeitlich korrekt im Replay prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/6;;;;;;;;Über dieses Paket hinaus offen.
+BK-A7-005;Reaktiven Simulator an Aktionsvertrag und Audit anbinden;spezifiziert;https://github.com/Aegvitas/Bakami/issues/7;;;;;;;;Über dieses Paket hinaus offen.
+BK-A8-002;Reaktiven Simulator an Aktionsvertrag und Audit anbinden;spezifiziert;https://github.com/Aegvitas/Bakami/issues/7;;;;;;;;Über dieses Paket hinaus offen.
+BK-A8-010;Reaktiven Simulator an Aktionsvertrag und Audit anbinden;spezifiziert;https://github.com/Aegvitas/Bakami/issues/7;;;;;;;;Über dieses Paket hinaus offen.
+BK-B20-018;Reaktiven Simulator an Aktionsvertrag und Audit anbinden;spezifiziert;https://github.com/Aegvitas/Bakami/issues/7;;;;;;;;Über dieses Paket hinaus offen.
+BK-B20-012;Steuerautorität und Guardrails an laufenden Aktionen prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/8;;;;;;;;Über dieses Paket hinaus offen.
+BK-B20-013;Steuerautorität und Guardrails an laufenden Aktionen prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/8;;;;;;;;Über dieses Paket hinaus offen.
+BK-B20-020;Steuerautorität und Guardrails an laufenden Aktionen prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/8;;;;;;;;Über dieses Paket hinaus offen.
+BK-B22-002;Steuerautorität und Guardrails an laufenden Aktionen prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/8;;;;;;;;Über dieses Paket hinaus offen.
+BK-B22-003;Steuerautorität und Guardrails an laufenden Aktionen prüfen;spezifiziert;https://github.com/Aegvitas/Bakami/issues/8;;;;;;;;Über dieses Paket hinaus offen.
