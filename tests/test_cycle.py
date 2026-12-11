@@ -1,6 +1,7 @@
 """Exercise the actual controller loop against in-memory GitHub/Git/agent boundaries."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -165,6 +166,10 @@ class CycleTest(unittest.TestCase):
         remote = ServiceFixture(body, lose_reply)
         with tempfile.TemporaryDirectory() as name:
             temp = Path(name)
+            checkout = temp / "checkout"
+            source = Path("docs/source/Bakami_Anforderungszuordnung_v1.csv")
+            (checkout / source.parent).mkdir(parents=True)
+            shutil.copyfile(ROOT / source, checkout / source)
             store = RunStore(temp / "state")
             config = json.loads((ROOT / "workflow/runtime.json").read_text(encoding="utf-8"))
             config.update(repository=remote.repository, integration_branch="main", ruleset_id=1, ci_check_name="Windows",
@@ -174,14 +179,14 @@ class CycleTest(unittest.TestCase):
             state.update(owner="local-test", last_activity="", state="running")
             store.save(state)
             with patch("controller.Backend", return_value=remote):
-                controller = Controller(ROOT, temp / "git", store, config, state)
+                controller = Controller(checkout, temp / "git", store, config, state)
                 if lose_reply:
                     with self.assertRaises(ConnectionError):
                         controller.run()
                     saved = store.load()
                     self.assertEqual(saved["work"]["merge_attempt"], "sent")
                     self.assertFalse(remote.row["closed"])
-                    controller = Controller(ROOT, temp / "git", store, config, saved)
+                    controller = Controller(checkout, temp / "git", store, config, saved)
                 controller.run()
             self.assertEqual(store.load()["last_result"]["merge"], MERGE)
             self.assertIsNone(store.load()["work"])
