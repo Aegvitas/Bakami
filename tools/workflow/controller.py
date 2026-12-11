@@ -446,12 +446,13 @@ class Controller:
             if error.status not in (403, 404):
                 raise
             settings = None
+        if settings is not None and settings.get('enabled') is False:
+            return self.disabled_actions()
         workflow = self.io.api(f'{self.io.prefix}/actions/workflows/verify.yml')
-        disabled = settings is not None and settings.get('enabled') is False
-        if disabled or workflow.get('state') != 'active':
-            if self.cfg.get('allow_local_when_actions_disabled') is True and (disabled or workflow.get('state') in ('disabled_manually', 'disabled_inactivity')):
-                return self.local_ci()
-            raise Hold('GitHub Actions-Prüfpfad ist inaktiv und der lokale Ersatz nicht freigegeben.')
+        if workflow.get('state') in ('disabled_manually', 'disabled_inactivity'):
+            return self.disabled_actions()
+        if workflow.get('state') != 'active':
+            raise Hold('GitHub meldet keinen verifizierbaren Zustand des CI-Workflows.')
         while True:
             self.boundary()
             if not self.ensure_base():
@@ -477,6 +478,11 @@ class Controller:
             for _ in range(10):
                 self.boundary()
                 time.sleep(0.5)
+
+    def disabled_actions(self):
+        if self.cfg.get('allow_local_when_actions_disabled') is True:
+            return self.local_ci()
+        raise Hold('GitHub Actions-Prüfpfad ist inaktiv und der lokale Ersatz nicht freigegeben.')
 
     def local_ci(self):
         work = self.work

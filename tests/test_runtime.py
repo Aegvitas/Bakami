@@ -143,6 +143,24 @@ class RuntimeTest(unittest.TestCase):
             backend.comment(5, 'proof-1', 'Altered', immutable=True)
         self.assertEqual(calls, ['GET'])
 
+    def test_only_latest_status_per_context_and_its_creator_can_confirm_the_gate(self):
+        backend = Backend.__new__(Backend)
+        backend.comment_author, backend.prefix = 'executor', 'repos/Owner/Repo'
+        status = {'id': 42, 'context': CHECKS[0], 'state': 'success', 'target_url': 'report',
+                  'creator': {'login': 'executor'}}
+        responses = [status, {**status, 'id': 43, 'state': 'failure', 'creator': {'login': 'someone-else'}}]
+
+        def fake_api(endpoint, *, paginate=False):
+            self.assertTrue(paginate)
+            self.assertTrue(endpoint.endswith('/statuses?per_page=100'))
+            return responses
+
+        backend.api = fake_api
+        with self.assertRaises(BoundaryError):
+            backend.verify_statuses('b'*40, [CHECKS[0]], 'report')
+        responses.pop()
+        backend.verify_statuses('b'*40, [CHECKS[0]], 'report')
+
     def test_strict_server_base_gate_must_require_all_bakami_checks(self):
         rule = {'type': 'required_status_checks', 'parameters': {'strict_required_status_checks_policy': True,
                     'required_status_checks': [{'context': check} for check in CHECKS]}}

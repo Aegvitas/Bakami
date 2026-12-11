@@ -236,18 +236,30 @@ class Backend:
         return previous['html_url']
 
     def publish(self, head, context, url):
-        previous = self.api(f'{self.prefix}/commits/{head}/status')['statuses']
-        if any(row['context'] == context and row['state'] == 'success' and row['target_url'] == url for row in previous):
+        latest = self.statuses(head).get(context.casefold())
+        if self.status_matches(latest, context, url, self.actor()):
             return
         self.api(f'{self.prefix}/statuses/{head}', method='POST',
                  payload=dict(context=context, state='success', target_url=url, description='Lokaler Executor, geprüfter Commit'))
 
+    def statuses(self, head):
+        rows = self.api(f'{self.prefix}/commits/{head}/statuses?per_page=100', paginate=True)
+        latest = {}
+        for row in rows:
+            key = row['context'].casefold()
+            if key not in latest or row['id'] > latest[key]['id']:
+                latest[key] = row
+        return latest
+
+    @staticmethod
+    def status_matches(row, context, url, actor):
+        return bool(row and row['context'] == context and row['state'] == 'success' and row['target_url'] == url
+                    and (row.get('creator') or {}).get('login') == actor)
+
     def verify_statuses(self, head, contexts, url):
-        approved = self.api(f'{self.prefix}/commits/{head}/status')['statuses']
+        approved = self.statuses(head)
         actor = self.actor()
-        found = {row['context'] for row in approved if row['state'] == 'success' and row['target_url'] == url
-                 and (row.get('creator') or {}).get('login') == actor}
-        if not set(contexts) <= found:
+        if not all(self.status_matches(approved.get(context.casefold()), context, url, actor) for context in contexts):
             raise BoundaryError('Remote fehlen die unveränderten Prüfnachweise der autorisierten Identität.')
 
     def tree(self, commit, path, index):

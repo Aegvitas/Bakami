@@ -132,7 +132,6 @@ class GitHubFailureTests(unittest.TestCase):
             "repos/owner/repo/rules/branches/main": [[{"type": "pull_request"}]],
             "repos/owner/repo/actions/permissions": {"enabled": False},
             "repos/owner/repo/actions/workflows": [{"workflows": []}],
-            "repos/owner/repo/actions/workflows/verify.yml": {"state": "active"},
         }
 
         def read(path, *, method="GET", paginate=False):
