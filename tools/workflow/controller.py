@@ -386,12 +386,12 @@ class Controller:
     def proof_record(self):
         work = self.work
         marker = f'proof-{work["uid"]}-{work["head"]}-{work["version"]}'
-        record = self.store.read(marker + '.json')
-        return marker, record
+        filename = 'proof-' + hashlib.sha256(marker.encode()).hexdigest()[:32] + '.json'
+        return marker, filename, self.store.read(filename)
 
     def verified_proof(self):
         work = self.work
-        marker, record = self.proof_record()
+        marker, _, record = self.proof_record()
         if not record or hashlib.sha256(record['body'].encode()).hexdigest() != work.get('report_digest'):
             raise Hold('Lokaler Prüfbeleg fehlt oder stimmt nicht mit seiner Prüfsumme überein.')
         link = self.io.comment(work['pr'], marker, record['body'], immutable=True, verify_only=True)
@@ -404,11 +404,11 @@ class Controller:
         if not (work['checks'] and work['reviewer'] and work['head'] == work['pushed_head']):
             raise Hold('Geprüfter Head, ausführbare Prüfnachweise oder unabhängiger Review fehlen.')
         self.confirm_pull_head()
-        marker, previous = self.proof_record()
+        marker, filename, previous = self.proof_record()
         body = self.report_body()
         digest = hashlib.sha256(body.encode()).hexdigest()
         if previous is None:
-            self.store.write(marker + '.json', {'body': body, 'sha256': digest})
+            self.store.write(filename, {'body': body, 'sha256': digest})
         elif previous != {'body': body, 'sha256': digest}:
             raise Hold('Lokaler Prüfbeleg darf für denselben Stand nicht überschrieben werden.')
         work['report_digest'] = digest
