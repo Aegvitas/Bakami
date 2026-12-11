@@ -82,7 +82,7 @@ def run(options, common, store):
             packages = config['max_packages'] if options.max_packages is None else options.max_packages
             minutes = config['max_minutes'] if options.max_minutes is None else options.max_minutes
             state = new_state(config, last, packages, minutes)
-        if last and last.get('unmeasured_agent'):
+        if last and last.get('unmeasured_agent') and not getattr(options, 'reconcile_usage', False):
             raise ValueError('Letzte Modellnutzung ist unbestätigt. Provider-Verbrauch und Sicherheitsgrenzen abgleichen.')
         if last and last.get('work') and last.get('config_sha256') != digest:
             raise ValueError('Aktives Paket ist an sein bisheriges Executorprofil gebunden.')
@@ -125,6 +125,9 @@ def project_worker(args):
     elif operation == 'status' and len(args) == 3:
         project.set_status(args[1], args[2])
         value = None
+    elif operation == 'check_status' and len(args) == 3:
+        project.check_status(args[1], args[2])
+        value = None
     else:
         raise ValueError('Ungültige Project-Operation.')
     print(json.dumps(value, ensure_ascii=True))
@@ -141,6 +144,8 @@ def commands():
     start = cli.add_parser('run', help='Neues freigegebenes Zeit- und Paketbudget starten')
     start.add_argument('--max-packages', type=int)
     start.add_argument('--max-minutes', type=int)
+    start.add_argument('--reconcile-usage', action='store_true',
+                       help='Neues Laufbudget nach geprüftem früherem Providerverbrauch ausdrücklich autorisieren')
     cli.add_parser('resume', help='Am Checkpoint mit demselben Laufbudget fortsetzen')
     cli.add_parser('pause', help='Am nächsten sicheren Checkpoint pausieren')
     cli.add_parser('stop', help='Aktiven Prozessbaum beenden und Beendigung prüfen')

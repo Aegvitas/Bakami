@@ -1,9 +1,12 @@
 import json
+import subprocess
 import sys
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -76,6 +79,101 @@ class ConfigTests(unittest.TestCase):
             with patch("projekt.GitHub") as gateway, self.assertRaises(GitHubError):
                 Project(root)
             gateway.assert_not_called()
+
+
+class GitHubFailureTests(unittest.TestCase):
+    def test_read_only_project_cannot_attempt_ready_or_done_writes(self):
+        from projekt import GitHubError, Project
+
+        config = {"repository": "owner/repo", "repository_id": 21, "default_branch": "main", "integration_branch": "main",
+                  "project": {"title": "Bakami – Entwicklung", "id": "project-6", "number": 6, "fields": {
+                      "Status": {"id": "status", "options": {"Backlog": "1", "Ready": "2", "In Progress": "3",
+                          "Review": "4", "Blocked": "5", "Needs PO": "6", "Done": "7"}},
+                      "Priority": {"id": "priority", "options": {"High": "A", "Normal": "B", "Low": "C"}},
+                  }}, "status_sync_audit": {"project_id": "project-6", "off": True}}
+        fields = [{"name": name, "id": binding["id"], "dataType": "SINGLE_SELECT", "isIssueField": False,
+                   "options": [{"id": value, "name": key} for key, value in binding["options"].items()]}
+                  for name, binding in config["project"]["fields"].items()]
+
+        def read_only_api(endpoint, operation, *, method, payload=None, paginate=False):
+            if endpoint == "repos/owner/repo" and method == "GET":
+                return {"full_name": "owner/repo", "id": 21, "default_branch": "main", "archived": False, "disabled": False}
+            if endpoint == "graphql" and payload["query"].startswith("query"):
+                if operation == "Project-Bindung prüfen":
+                    return {"data": {"node": {"id": "project-6", "title": "Bakami – Entwicklung", "number": 6,
+                                                "closed": False, "viewerCanUpdate": False, "owner": {"login": "owner"}}}}
+                if operation == "ProjectV2.fields":
+                    return {"data": {"node": {"fields": {"nodes": fields, "pageInfo": {"hasNextPage": False}}}}}
+                if operation == "ProjectV2.workflows":
+                    return {"data": {"node": {"workflows": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}}
+                if operation == "ProjectV2.items":
+                    item = {"id": "item-3", "isArchived": False, "type": "ISSUE", "status": {"name": "Backlog", "optionId": "1"},
+                            "content": {"number": 3, "repository": {"nameWithOwner": "owner/repo"}}}
+                    return {"data": {"node": {"items": {"nodes": [item], "pageInfo": {"hasNextPage": False}}}}}
+            self.fail(f"Unerwartete API-Anfrage einschließlich Schreibversuch: {operation}")
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "workflow").mkdir()
+            path = root / "workflow/github.json"
+            path.write_text(json.dumps(config), encoding="utf-8")
+            with patch("projekt.GitHub._api", side_effect=read_only_api):
+                for status in ("Ready", "Done"):
+                    with self.subTest(status=status), self.assertRaisesRegex(GitHubError, "kein Schreibrecht"):
+                        Project(root).set_status("item-3", status)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), config)
+
+    def test_disabled_actions_require_authorized_local_path_without_inventing_checks(self):
+        from controller import Controller, Hold
+        from github_setup import report_repository
+
+        routes = {
+            "repos/owner/repo/branches/main": {"commit": {"sha": "1" * 40}, "protected": False},
+            "repos/owner/repo/rules/branches/main": [[{"type": "pull_request"}]],
+            "repos/owner/repo/actions/permissions": {"enabled": False},
+            "repos/owner/repo/actions/workflows": [{"workflows": []}],
+            "repos/owner/repo/actions/workflows/verify.yml": {"state": "active"},
+        }
+
+        def read(path, *, method="GET", paginate=False):
+            self.assertEqual(method, "GET")
+            return routes[path]
+
+        api = Mock(prefix="repos/owner/repo")
+        api.rest.side_effect = read
+        api.api.side_effect = read
+        config = {"repository": "owner/repo", "default_branch": "main", "integration_branch": "main"}
+        output = StringIO()
+        with redirect_stdout(output):
+            report_repository(api, config, {"html_url": "https://github.com/owner/repo", "allow_auto_merge": False})
+        self.assertIn("deaktiviert; Standardbetrieb mit lokalen Nachweisen", output.getvalue())
+        self.assertIn("Aktive Actions-Workflows — keine", output.getvalue())
+        controller = Controller.__new__(Controller)
+        controller.io = api
+        controller.cfg = {"allow_local_when_actions_disabled": False}
+        with self.assertRaises(Hold):
+            controller.wait_for_ci()
+        controller.cfg["allow_local_when_actions_disabled"] = True
+        with TemporaryDirectory() as name:
+            controller.scratch = Path(name)
+            controller.work = {"head": "b" * 40}
+            controller.boundary = Mock()
+            controller.save = Mock()
+            api.sandbox.return_value = subprocess.CompletedProcess([], 0, b"completed", b"")
+            self.assertTrue(controller.wait_for_ci())
+            proof = controller.work["ci_proof"]
+            self.assertEqual(proof["kind"], "local")
+            self.assertEqual(proof["head"], "b" * 40)
+            checks = [" ".join(result["arguments"]) for result in proof["result"]]
+            self.assertEqual(len(checks), 3)
+            self.assertIn("tools/workflow/check_catalog.py", checks[0])
+            self.assertIn("discover -s tools/workflow/tests", checks[1])
+            self.assertIn("discover -s tests", checks[2])
+        controller.work = {"checks": None, "reviewer": None}
+        with self.assertRaises(Hold):
+            controller.publish()
+        api.cmd.assert_not_called()
+        api.publish.assert_not_called()
 
 
 class ViewTests(unittest.TestCase):

@@ -1,4 +1,5 @@
 import json
+import csv
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools' / 'workflow
 
 from runtime import (CHECKS, RunStore, acceptance, check_junit, pick_ready,
                      reconcile_merge, strict_merge_rules, verify_review)
+from controller import Controller, Hold, planned_cases, validate_config
+from executor import Backend, BoundaryError
 from windows_job import JobRunner, RunInterrupted
 
 
@@ -56,6 +59,18 @@ class RuntimeTest(unittest.TestCase):
     def test_acceptance_only_cites_catalogued_requirements(self):
         with self.assertRaises(ValueError):
             acceptance(BODY.replace('BK-B20-013', 'BK-B20-999'), {'BK-B22-003'})
+        with self.assertRaises(ValueError):
+            acceptance(BODY.replace('BK-B20-013', 'BK-unknown'), {'BK-B22-003'})
+
+    def test_seed_wp01_is_ready_through_normal_selection_after_priority_and_status_set(self):
+        root = Path(__file__).resolve().parents[1]
+        draft = json.loads((root / 'workflow/packages.json').read_text(encoding='utf-8'))[0]
+        with (root / 'docs/source/Bakami_Anforderungszuordnung_v1.csv').open(encoding='utf-8-sig', newline='') as raw:
+            known = {value['anforderungs_id'] for value in csv.DictReader(raw, delimiter=';')}
+        self.assertEqual(pick_ready([issue(body=draft['body'])], {'daten'}, known)['number'], 14)
+        self.assertEqual(acceptance(draft['body'], known)['ids'], ['G-001', 'G-002', 'G-003'])
+        self.assertEqual(planned_cases({'criterion_cases': {}}, 14, 4),
+                         ['Package14::test_ac_1', 'Package14::test_ac_2', 'Package14::test_ac_3', 'Package14::test_ac_4'])
 
     def test_skipped_test_never_satisfies_evidence(self):
         xml = '<testsuite><testcase classname="Guard" name="stale"><skipped/></testcase></testsuite>'
@@ -67,6 +82,18 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(check_junit(xml.encode(), ['Guard::stale']), ['Guard::stale'])
         with self.assertRaises(ValueError):
             check_junit(xml.encode(), ['Guard::audit'])
+
+    def test_failing_suite_summary_cannot_pass_even_if_individual_elements_are_incomplete(self):
+        xml = '<testsuite errors="1"><testcase classname="Guard" name="stale"/></testsuite>'
+        with self.assertRaises(ValueError):
+            check_junit(xml.encode(), ['Guard::stale'])
+
+    def test_committed_default_profile_has_checks_but_requires_explicit_activation(self):
+        root = Path(__file__).resolve().parents[1]
+        config = json.loads((root / 'workflow/runtime.json').read_text(encoding='utf-8'))
+        with self.assertRaises(ValueError):
+            validate_config(config)
+        self.assertEqual(set(config['checks']), {'daten', 'deterministisch', 'replay', 'simulation'})
 
     def test_review_approval_is_bound_to_commit_and_criteria(self):
         expected = dict(base='a'*40, head='b'*40, version='v')
@@ -82,6 +109,39 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(reconcile_merge(expected, {'state': 'open', 'merged': False, 'number': 5}), 'wait')
         self.assertEqual(reconcile_merge(expected, {'state': 'closed', 'merged': True, 'number': 5,
                                                     'merge_commit_sha': 'c'*40}), 'verify')
+
+    def test_finish_holds_if_issue_criteria_changed_since_merge(self):
+        controller = Controller.__new__(Controller)
+        existing = issue(status='Review', body=BODY.replace('Audit', 'Entscheidungsprotokoll'))
+        controller.io = type('ProjectReader', (), {'project': lambda self, op: [existing]})()
+        controller.catalog = {'BK-B20-013', 'BK-B22-003'}
+        controller.work = dict(issue=14, item_id='item-14', phase='finish', merge='a'*40, **acceptance(BODY))
+        with self.assertRaises(Hold):
+            controller.candidate_precheck()
+
+    def test_remote_merge_without_controller_merge_attempt_is_held(self):
+        controller = Controller.__new__(Controller)
+        pull = {'state': 'closed', 'number': 5, 'merged': True, 'head': {'sha': 'b'*40}}
+        controller.io = type('PullReader', (), {'pull': lambda self, work: pull})()
+        controller.work = dict(issue=14, phase='merge', pr=5, head='b'*40, report_url='proof-link')
+        controller.verify_merge = lambda pull: self.fail('External merge is not a locally approved integration')
+        with self.assertRaises(Hold):
+            controller.sync_remote()
+
+    def test_immutable_proof_comment_cannot_be_edited_by_controller(self):
+        backend = Backend.__new__(Backend)
+        backend.comment_author, backend.prefix = 'executor', 'repos/Owner/Repo'
+        calls = []
+
+        def fake_api(endpoint, *, method='GET', **kwargs):
+            calls.append(method)
+            return [{'id': 42, 'user': {'login': 'executor'}, 'body': '<!-- bakami:proof-1 -->\nOriginal',
+                     'html_url': 'https://github.com/Owner/Repo/pull/5#issuecomment-42'}]
+
+        backend.api = fake_api
+        with self.assertRaises(BoundaryError):
+            backend.comment(5, 'proof-1', 'Altered', immutable=True)
+        self.assertEqual(calls, ['GET'])
 
     def test_strict_server_base_gate_must_require_all_bakami_checks(self):
         rule = {'type': 'required_status_checks', 'parameters': {'strict_required_status_checks_policy': True,

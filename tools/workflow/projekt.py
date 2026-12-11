@@ -250,6 +250,7 @@ class Project:
             raise GitHubError("Das konfigurierte Project stimmt nicht mit dem GitHub-Bestand überein.")
         if field_binding(project_fields(self.gh, self.id)) != self.fields:
             raise GitHubError("Project-Feld- oder Options-IDs haben sich geändert. setup erneut abgleichen.")
+        self.can_update = parent["viewerCanUpdate"]
 
     def _our_items(self):
         repo = self.config["repository"].casefold()
@@ -282,14 +283,20 @@ class Project:
             })
         return result
 
-    def set_status(self, item_id: str, status: str):
+    def check_status(self, item_id: str, status: str):
         if status not in STATUS:
             raise GitHubError("Unbekannter Project-Status.")
+        if not self.can_update:
+            raise GitHubError("Das Project ist lesbar, aber diese GitHub-Identität hat kein Schreibrecht.")
         problems = automation_problems(self.config, self.id, project_workflows(self.gh, self.id))
         if problems:
             raise GitHubError(" ".join(problems))
         item = next((item for item in self._our_items() if item["id"] == item_id), None)
         if item is None:
             raise GitHubError("Project-Karte ist kein aktives Issue des konfigurierten Repositories.")
+        return item
+
+    def set_status(self, item_id: str, status: str):
+        item = self.check_status(item_id, status)
         if (item["status"] or {}).get("optionId") != self.fields["Status"]["options"][status]:
             update_item_field(self.gh, self.id, item_id, self.fields["Status"], status)

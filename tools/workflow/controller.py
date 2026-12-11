@@ -2,6 +2,7 @@
 
 import csv
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -144,14 +145,27 @@ class Controller:
         row = next((item for item in rows if item['number'] == work['issue'] and item['item_id'] == work['item_id']), None)
         if row is None:
             raise Hold('Aktives Issue oder Project-Eintrag fehlt.')
-        if work['phase'] not in ('finish', 'block'):
+        if work['phase'] != 'block':
             try:
                 observed = acceptance(row['body'], self.catalog)
             except ValueError as error:
                 raise Hold(f'Akzeptanzkriterien oder Voraussetzungen haben sich geändert. {error}') from error
             if observed['version'] != work['version']:
-                raise Hold('Akzeptanzkriterien wurden geändert. Dieser Freigabestand ist ungültig.')
-            if row['closed'] or row['status'] not in ('Ready', 'In Progress', 'Review') or not dependencies_done(row, rows):
+                if work.get('merge_attempt') or work.get('merge') or work['phase'] == 'finish':
+                    raise Hold('Akzeptanzkriterien nach einer Mergeanfrage geändert. Ausgang zuerst prüfen.')
+                if observed['level'] not in self.cfg['checks']:
+                    raise Hold('Geänderte Testebene erfordert einen freigegebenen Prüfpfad.')
+                cases = planned_cases(self.cfg, row['number'], len(observed['criteria']))
+                if len(cases) != len(observed['criteria']):
+                    raise Hold('Geänderte Akzeptanzkriterien passen nicht zur freigegebenen Testzuordnung.')
+                work.update(**observed, cases=cases, head=None, checks=None, reviewer=None, report_url=None, repairs=[])
+                self.phase('implement' if work['phase'] != 'claim' else 'claim')
+            accepted_status = ('Ready', 'In Progress', 'Review')
+            close_recovery = work['phase'] == 'finish' and work.get('close_attempt') is True
+            if work['phase'] == 'finish':
+                accepted_status = ('Review', 'Done') if close_recovery else ('Review',)
+            if (row['closed'] and not close_recovery or row['status'] not in accepted_status
+                    or not dependencies_done(row, rows)):
                 raise Hold('Issue ist nicht mehr autorisiert ausführbar oder hat offene Abhängigkeiten.')
         return row
 
@@ -186,7 +200,8 @@ class Controller:
             if pull['head']['sha'] != work.get('head') and pull['head']['sha'] != work.get('pushed_head'):
                 raise Hold('PR-Head wurde außerhalb des Controllers geändert. Nachweise bleiben gesperrt.')
             if work['phase'] not in ('push', 'pr') and pull.get('merged') is True:
-                if not work.get('head') or pull['head']['sha'] != work['head'] or not work.get('report_url'):
+                if (work.get('merge_attempt') != 'sent' or not self.has_merge_gates()
+                        or pull['head']['sha'] != work['head']):
                     raise Hold('PR wurde außerhalb des gültigen Prüfstands integriert.')
                 work['pr'] = pull['number']
                 self.verify_merge(pull)
@@ -295,6 +310,7 @@ class Controller:
     def review(self, row):
         work = self.work
         self.set_status(row, 'Review')
+        self.touch_issue('Lokale Prüfungen dokumentiert. Unabhängiger Review des Kandidaten läuft.')
         with tempfile.TemporaryDirectory(dir=self.scratch, prefix='review-') as name:
             scratch = Path(name)
             path = scratch / 'review'
@@ -353,32 +369,57 @@ class Controller:
         work['pr'] = pull['number']
         self.phase('publish')
 
-    def report(self):
+    def report_body(self):
         w = self.work
         detail = dict(requirements=w['ids'], profile=w['scope'], level=w['level'], base=w['base'], head=w['head'],
                       criteria_version=w['version'], local_run=w['first_run_id'],
                       traceability=[dict(criterion=i, requirement_candidates=w['ids'], text=criterion, test=case)
                                     for i, (criterion, case) in enumerate(zip(w['criteria'], w['cases']), 1)],
-                      checks=w['checks'], independent_review=w['reviewer']['report'])
+                      checks=w['checks'], independent_review=w['reviewer'])
         # A JSON indented block preserves literal paths and avoids applying markup from model output.
         result = json.dumps(detail, ensure_ascii=False, indent=2)
         if len(result) > 40000:
             raise Hold('Bericht zu groß zur dauerhaften PR-Veröffentlichung.')
-        body = 'Lokale Prüfung mit Windows-Executor. Geltungsbereich siehe Bericht.\n\n' + ''.join(
+        return 'Lokale Prüfung mit Windows-Executor. Geltungsbereich siehe Bericht.\n\n' + ''.join(
             f'    {line}\n' for line in result.splitlines())
-        return self.io.comment(w['pr'], 'proof-' + w['uid'] + '-' + w['head'], body)
+
+    def proof_record(self):
+        work = self.work
+        marker = f'proof-{work["uid"]}-{work["head"]}-{work["version"]}'
+        record = self.store.read(marker + '.json')
+        return marker, record
+
+    def verified_proof(self):
+        work = self.work
+        marker, record = self.proof_record()
+        if not record or hashlib.sha256(record['body'].encode()).hexdigest() != work.get('report_digest'):
+            raise Hold('Lokaler Prüfbeleg fehlt oder stimmt nicht mit seiner Prüfsumme überein.')
+        link = self.io.comment(work['pr'], marker, record['body'], immutable=True, verify_only=True)
+        if link != work.get('report_url'):
+            raise Hold('Veröffentlichter Prüfbeleg wurde ersetzt.')
+        self.io.verify_statuses(work['head'], CHECKS, link)
 
     def publish(self):
         work = self.work
         if not (work['checks'] and work['reviewer'] and work['head'] == work['pushed_head']):
             raise Hold('Geprüfter Head, ausführbare Prüfnachweise oder unabhängiger Review fehlen.')
         self.confirm_pull_head()
-        work['report_url'] = self.report()
+        marker, previous = self.proof_record()
+        body = self.report_body()
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        if previous is None:
+            self.store.write(marker + '.json', {'body': body, 'sha256': digest})
+        elif previous != {'body': body, 'sha256': digest}:
+            raise Hold('Lokaler Prüfbeleg darf für denselben Stand nicht überschrieben werden.')
+        work['report_digest'] = digest
+        work['report_url'] = self.io.comment(work['pr'], marker, body, immutable=True)
         self.save()
         for context in CHECKS:
             self.boundary()
             self.confirm_pull_head()
             self.io.publish(work['head'], context, work['report_url'])
+        self.verified_proof()
+        self.touch_issue(f'Lokale Prüfung und Review für PR #{work["pr"]} veröffentlicht. Integrationsprüfung läuft.')
         self.phase('merge')
 
     def confirm_pull_head(self):
@@ -399,10 +440,17 @@ class Controller:
             raise Hold('Aktives Ruleset ohne Bypass-Akteure konnte nicht verifiziert werden.')
 
     def wait_for_ci(self):
+        try:
+            settings = self.io.api(f'{self.io.prefix}/actions/permissions')
+        except CommandError as error:
+            if error.status not in (403, 404):
+                raise
+            settings = None
         workflow = self.io.api(f'{self.io.prefix}/actions/workflows/verify.yml')
-        if workflow.get('state') != 'active':
-            if self.cfg.get('allow_local_when_actions_disabled') is True and workflow.get('state') in ('disabled_manually', 'disabled_inactivity'):
-                return True
+        disabled = settings is not None and settings.get('enabled') is False
+        if disabled or workflow.get('state') != 'active':
+            if self.cfg.get('allow_local_when_actions_disabled') is True and (disabled or workflow.get('state') in ('disabled_manually', 'disabled_inactivity')):
+                return self.local_ci()
             raise Hold('GitHub Actions-Prüfpfad ist inaktiv und der lokale Ersatz nicht freigegeben.')
         while True:
             self.boundary()
@@ -420,6 +468,8 @@ class Controller:
             matches = [check for check in checks if check.get('workflow') == workflow['name']
                        and check['name'] == self.cfg['ci_check_name']]
             if matches and all(check['bucket'] == 'pass' for check in matches):
+                self.work['ci_proof'] = {'kind': 'actions', 'result': matches, 'head': self.work['head']}
+                self.save()
                 return True
             if any(check['bucket'] not in ('pass', 'pending') for check in matches):
                 self.repair('GitHub Actions', json.dumps(matches, ensure_ascii=False))
@@ -428,8 +478,35 @@ class Controller:
                 self.boundary()
                 time.sleep(0.5)
 
+    def local_ci(self):
+        work = self.work
+        with tempfile.TemporaryDirectory(dir=self.scratch, prefix='local-ci-') as name:
+            scratch = Path(name)
+            candidate = scratch / 'candidate'
+            self.io.tree(work['head'], candidate, scratch / 'index')
+            commands = [['-I', '-B', 'tools/workflow/check_catalog.py'],
+                        ['-I', '-B', '-m', 'unittest', 'discover', '-s', 'tools/workflow/tests', '-v'],
+                        ['-I', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-v']]
+            reports = []
+            for args in commands:
+                self.boundary()
+                result = self.io.sandbox(sys.executable, args, candidate, timeout=600)
+                fingerprint = hashlib.sha256(result.stdout + result.stderr).hexdigest()
+                reports.append(dict(arguments=args, exit_code=result.returncode, output_sha256=fingerprint))
+                if result.returncode:
+                    detail = (result.stdout + result.stderr).decode('utf-8', 'replace')[-6000:]
+                    self.repair('Lokaler CI-Ersatz', detail)
+                    return False
+        work['ci_proof'] = {'kind': 'local', 'result': reports, 'head': work['head']}
+        self.save()
+        return True
+
     def verify_merge(self, pull):
         work = self.work
+        if (work.get('merge_attempt') != 'sent' or not self.has_merge_gates()
+                or (pull.get('merged_by') or {}).get('login') != work['merge_gates']['actor']):
+            raise Hold('Merge stammt nicht aus der nachgewiesenen autorisierten Integrationsoperation.')
+        self.verified_proof()
         merge = pull.get('merge_commit_sha') or ''
         if not SHA.fullmatch(merge):
             raise Hold('GitHub meldet keinen bestätigten Merge-Commit.')
@@ -440,6 +517,14 @@ class Controller:
         self.io.git('merge-base', '--is-ancestor', merge, 'FETCH_HEAD')
         work['merge'] = merge
         self.phase('finish')
+
+    def has_merge_gates(self):
+        work = self.work
+        gates = work.get('merge_gates') or {}
+        expected = {key: work.get(key) for key in ('base', 'head', 'version', 'report_digest')}
+        ci = gates.get('ci') or {}
+        return bool(gates.get('actor') and ci.get('head') == work['head'] and ci.get('result') and expected['report_digest']
+                    and all(gates.get(key) == value for key, value in expected.items()))
 
     def merge(self):
         work = self.work
@@ -463,8 +548,14 @@ class Controller:
         latest = self.confirm_pull_head()
         if latest.get('draft') or latest.get('state') != 'open' or latest['base']['sha'] != work['base']:
             raise Hold('PR meldet eine abweichende Basis oder ist nicht zur Integration bereit.')
+        version = work['version']
         self.candidate_precheck()
+        if work['version'] != version:
+            return
         self.boundary()
+        self.verified_proof()
+        work['merge_gates'] = {key: work[key] for key in ('base', 'head', 'version', 'report_digest')}
+        work['merge_gates'].update(actor=self.io.actor(), ci=work['ci_proof'])
         work['merge_attempt'] = 'sent'
         self.save()
         endpoint = f'{self.io.prefix}/pulls/{work["pr"]}/merge'
@@ -484,14 +575,19 @@ class Controller:
         w = self.work
         if not w.get('merge') or not w.get('report_url'):
             raise Hold('Zusammenführungs- oder Prüfbeleg fehlt.')
+        self.verified_proof()
+        self.io.project('check_status', row['item_id'], 'Done')
         self.touch_issue(f'Getestetes Paket integriert. PR #{w["pr"]}, Merge `{w["merge"]}`. '
                          f'[Lokaler Prüf- und Reviewbericht]({w["report_url"]}).')
         if not row['closed']:
+            w['close_attempt'] = True
+            self.save()
             self.io.api(f'{self.io.prefix}/issues/{w["issue"]}', method='PATCH',
                         payload={'state': 'closed', 'state_reason': 'completed'})
         confirmed = self.io.api(f'{self.io.prefix}/issues/{w["issue"]}')
         if confirmed.get('state') != 'closed' or confirmed.get('state_reason') != 'completed':
             raise Hold('GitHub bestätigt den Abschluss des Issues nicht.')
+        row = self.candidate_precheck()
         self.set_status(row, 'Done')
         self.end_package('done')
 

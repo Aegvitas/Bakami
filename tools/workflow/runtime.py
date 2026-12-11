@@ -119,6 +119,10 @@ def check_junit(raw, expected):
         raise ValueError('Ungültiger JUnit-Bericht.') from error
     if root.tag not in ('testsuite', 'testsuites'):
         raise ValueError('Ungültige JUnit-Berichtsstruktur.')
+    suites = (node for node in root.iter() if node.tag in ('testsuites', 'testsuite'))
+    for suite in suites:
+        if any(suite.attrib.get(key, '0') != '0' for key in ('failures', 'errors', 'skipped', 'disabled')):
+            raise ValueError('JUnit-Summen enthalten fehlgeschlagene oder ausgelassene Tests.')
     names = []
     for case in root.iter('testcase'):
         if any(case.find(tag) is not None for tag in ('failure', 'error', 'skipped')):

@@ -11,3 +11,11 @@
 | Integration | Drei lokale Statusmeldungen am geprüften Head mit Berichtlink. Merge mit erwartetem Head. Bestätigter Commit `26a97ebe4f2757d4afae12031bcec39ac5d32719` auf der isolierten Zielbranch. Danach Issue explizit geschlossen und Zustand `COMPLETED` zurückgelesen. |
 
 Der Versuch wurde während der Einrichtung mit GitHub-Werkzeugen und getrennten Agentenausführungen gesteuert. Die Regressionsprüfungen des gelieferten Controllers sind ein eigener Nachweis. Die Probe belegt weder Produktfreigabe noch einen unbeaufsichtigten Produktlauf.
+
+## Einrichtung auf GitHub
+
+Nach bestätigtem CLI-Zugang wurde das neue persönliche Project #6 mit dem Repository verknüpft. Die Erstinstallation wurde nach einer abgewiesenen View-Anfrage fortgesetzt. Die Felder bestanden bereits und konnten wiederverwendet werden. Ein erneuter Bestandsabgleich fand die sechs bereits angelegten Issues #3–#8 und ihre sieben nativen Abhängigkeiten. Die drei Ansichten lassen sich direkt öffnen. [Überblick](https://github.com/users/Aegvitas/projects/6/views/3) · [Nächste Arbeit](https://github.com/users/Aegvitas/projects/6/views/2) · [PO](https://github.com/users/Aegvitas/projects/6/views/4)
+
+In der Project-Oberfläche wurde die ausgeschaltete Synchronisierung mit nativen Issue-Status geprüft. Die GraphQL-Rücklesung bestätigte fünf ausgeschaltete automatische Status- oder Schließregeln. Nur das Hinzufügen von Sub-Issues blieb aktiv. Das Ruleset auf main wurde einschließlich seiner drei Kontexte und der leeren Bypass-Liste zurückgelesen. [Integrationsschutz](../schutz.md)
+
+Ein per authentifiziertem Git-Push und GitHub-Connector angelegter Einrichtungs-PR startete die Windows-Prüfung tatsächlich. Der erste Lauf war erfolgreich. Prüfergebnisse zu späteren Änderungen sind am jeweiligen PR-Head veröffentlicht. [Erster Actions-Lauf](https://github.com/Aegvitas/Bakami/actions/runs/48759806351) · [Einrichtungs-PR](https://github.com/Aegvitas/Bakami/pull/9)

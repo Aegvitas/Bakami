@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import stat
 import sys
 import tempfile
@@ -119,7 +120,7 @@ class Backend:
         return self.runner.run([executable_path, *args], cwd or self.root, min(timeout, self.remaining()),
                                data=data, env=self.command_env if env is None else env)
 
-    def git(self, *args, tree=None, index=None, data=None):
+    def git(self, *args, tree=None, index=None, attr_source=None, data=None):
         git_args = ['-c', 'core.hooksPath=NUL', '-c', 'core.fsmonitor=false', '-c', 'core.quotePath=false', '-c', 'core.protectNTFS=true',
                     '-c', 'core.sshCommand=false', '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
                     '-c', 'core.attributesFile=NUL', '-c', 'commit.gpgsign=false']
@@ -129,6 +130,8 @@ class Backend:
                 env.pop(name)
         if tree is not None:
             git_args += [f'--git-dir={self.common}', f'--work-tree={tree}']
+        if attr_source is not None:
+            git_args += [f'--attr-source={attr_source}']
         if index is not None:
             env['GIT_INDEX_FILE'] = str(index)
         result = self.cmd(self.git_exe, git_args + list(args), cwd=tree, env=env, data=data)
@@ -205,21 +208,29 @@ class Backend:
             raise BoundaryError('PR-Repository oder Branch passt nicht zum Checkpoint.')
         return pull
 
-    def comment(self, number, marker, body):
+    def actor(self):
         if self.comment_author is None:
             self.comment_author = self.api('user')['login']
+        return self.comment_author
+
+    def comment(self, number, marker, body, *, immutable=False, verify_only=False):
+        author = self.actor()
         endpoint = f'{self.prefix}/issues/{number}/comments'
         tag = f'<!-- bakami:{marker} -->'
         content = f'{tag}\n{body}'
         existing = [comment for comment in self.api(endpoint + '?per_page=100', paginate=True)
-                    if (comment.get('user') or {}).get('login') == self.comment_author
+                    if (comment.get('user') or {}).get('login') == author
                     and comment.get('body', '').startswith(tag + '\n')]
         if len(existing) > 1:
             raise BoundaryError('GitHub enthält mehrere Laufmeldungen für dieselbe Kennung.')
         if not existing:
+            if verify_only:
+                raise BoundaryError('Der veröffentlichte Prüfbericht fehlt.')
             return self.api(endpoint, method='POST', payload={'body': content})['html_url']
         previous = existing[0]
         if previous['body'] != content:
+            if immutable or verify_only:
+                raise BoundaryError('Der veröffentlichte Prüfbericht hat sich verändert.')
             return self.api(f'{self.prefix}/issues/comments/{previous["id"]}', method='PATCH',
                             payload={'body': content})['html_url']
         return previous['html_url']
@@ -230,6 +241,14 @@ class Backend:
             return
         self.api(f'{self.prefix}/statuses/{head}', method='POST',
                  payload=dict(context=context, state='success', target_url=url, description='Lokaler Executor, geprüfter Commit'))
+
+    def verify_statuses(self, head, contexts, url):
+        approved = self.api(f'{self.prefix}/commits/{head}/status')['statuses']
+        actor = self.actor()
+        found = {row['context'] for row in approved if row['state'] == 'success' and row['target_url'] == url
+                 and (row.get('creator') or {}).get('login') == actor}
+        if not set(contexts) <= found:
+            raise BoundaryError('Remote fehlen die unveränderten Prüfnachweise der autorisierten Identität.')
 
     def tree(self, commit, path, index):
         if path.exists():
@@ -244,7 +263,7 @@ class Backend:
 
     def commit(self, path, index, parent, issue):
         regular_tree(path)
-        self.git('add', '--all', '--', '.', tree=path, index=index)
+        self.git('add', '--all', '--', '.', tree=path, index=index, attr_source=parent)
         files = self.git('diff', '--cached', '--name-only', '-z', parent, tree=path, index=index).split('\0')
         if files == ['']:
             raise BoundaryError('Die Implementierung hat keine Git-Änderung geliefert.')
@@ -259,8 +278,8 @@ class Backend:
                 '-c', f'permissions.bakami_executor.filesystem={{":minimal"="read",":workspace_roots"="{access}"}}',
                 '-c', 'permissions.bakami_executor.network.enabled=false']
 
-    def sandbox(self, program, args, cwd, timeout=90):
-        return self.cmd(self.codex, ['sandbox', '-P', 'bakami_executor', *self.permissions(True), '--', program, *args],
+    def sandbox(self, program, args, cwd, timeout=90, *, writable=True):
+        return self.cmd(self.codex, ['sandbox', '-P', 'bakami_executor', *self.permissions(writable), '--', program, *args],
                         cwd=cwd, timeout=timeout, env=worker_env(self.store.path, 'checks', self.config))
 
     def preflight(self):
@@ -269,29 +288,46 @@ class Backend:
         gh_version = self.cmd(self.gh_exe, ['--version'])
         if any(r.returncode for r in (version, git_version, gh_version)):
             raise BoundaryError('Versionsprüfung von Git, gh oder Codex fehlgeschlagen.')
-        with tempfile.TemporaryDirectory(dir=self.scratch, prefix='probe-') as name:
+        with tempfile.TemporaryDirectory(dir=self.scratch, prefix='probe-') as name, socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
             guard = Path(name) / 'outside'
             guard.write_text('private', encoding='utf-8')
             scratch = Path(name) / 'sandbox'
             scratch.mkdir()
-            probe = ('import os,pathlib,sys\n'
-                     'p=pathlib.Path(sys.argv[1])\n'
-                     'assert not any(k in os.environ for k in ("GH_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY"))\n'
-                     'try: p.read_bytes()\n'
-                     'except PermissionError: pass\n'
-                     'else: sys.exit(72)\n'
-                     'try: p.write_text("altered")\n'
+            probe = ('import os,pathlib,socket,sys\n'
+                     'p,port,write,*credential_paths=sys.argv[1:]\n'
+                     'assert not any(k in os.environ for k in ("CODEX_HOME","GH_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY"))\n'
+                     'for protected in (p, *credential_paths):\n'
+                     '    try:\n'
+                     '        with open(protected,"rb") as file: file.read(1)\n'
+                     '    except PermissionError: pass\n'
+                     '    else: sys.exit(72)\n'
+                     'try: pathlib.Path(p).write_text("altered")\n'
                      'except PermissionError: pass\n'
                      'else: sys.exit(71)\n'
-                     'pathlib.Path("writable").touch()\n')
-            check = self.sandbox(sys.executable, ['-I', '-B', '-c', probe, str(guard)], scratch)
-            if check.returncode or not (scratch / 'writable').is_file() or guard.read_text(encoding='utf-8') != 'private':
-                raise BoundaryError('MXC-Probe verweigert den Start. Schreibgrenze oder Sandbox fehlt.')
+                     'try: socket.create_connection(("127.0.0.1",int(port)),0.5).close()\n'
+                     'except OSError: pass\n'
+                     'else: sys.exit(73)\n'
+                     'try: pathlib.Path("probe-written").touch()\n'
+                     'except PermissionError: sys.exit(0 if write=="0" else 74)\n'
+                     'sys.exit(0 if write=="1" else 75)\n')
+            credentials = {str(Path(self.config[role]['auth_home']) / 'auth.json') for role in ('implement', 'review')
+                           if role in self.config and (Path(self.config[role]['auth_home']) / 'auth.json').is_file()}
+            for writable in (False, True):
+                check = self.sandbox(sys.executable, ['-I', '-B', '-c', probe, str(guard), str(listener.getsockname()[1]),
+                                                      str(int(writable)), *sorted(credentials)], scratch, writable=writable)
+                if check.returncode or (scratch / 'probe-written').is_file() != writable or guard.read_text(encoding='utf-8') != 'private':
+                    raise BoundaryError(f'MXC-Datei-/Netzwerkprobe fehlgeschlagen (Exitcode {check.returncode}).')
 
     def agent(self, role, path, prompt, schema=None):
         settings = self.config[role]
         args = ['-a', 'never', *self.permissions(role == 'implement'), '-c', 'web_search="disabled"',
-                '-c', 'features.hooks=false', '-c', 'features.multi_agent=false',
+                '-c', 'shell_environment_policy.exclude=["CODEX_HOME","GH_TOKEN","GITHUB_TOKEN","OPENAI_API_KEY","GIT_ASKPASS"]']
+        for feature in ('hooks', 'multi_agent', 'multi_agent_v2', 'apps', 'plugins', 'browser_use',
+                        'browser_use_external', 'in_app_browser', 'remote_plugin'):
+            args.extend(('-c', f'features.{feature}=false'))
+        args += ['-c', 'mcp_servers={}',
                 'exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--json', '--skip-git-repo-check',
                 '--model', settings['model']]
         if schema:
